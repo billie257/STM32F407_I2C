@@ -6,73 +6,66 @@
 #include "board.h"
 #include "driver_timer.h"
 #include "driver_usart.h"
-#include "bl24c512.h"
-
-#define EEPROM_SN_OFFSET   0
-#define EEPROM_BOOT_COUNT  30
+#include "aht20.h"
 
 int main(void)
 {
-	  // PB6 I2C1 SCL
-	  // PB7 I2C1 SDA
-		board_lowlevel_init();
+		//board_lowlevel_init();
+		RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);
+		RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOB, ENABLE);
+		RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);
+		RCC_APB1PeriphClockCmd(RCC_APB1Periph_I2C2, ENABLE);
 	
-		bl24c512_init();
-	  usart_init(usart_1);
-		
-		const char default_sn[] = "mhdev_297392";
-	  char sn[17];
-		if (bl24c512_read(EEPROM_SN_OFFSET, (uint8_t *)sn, 17))
+		usart_init();
+		if (!aht20_init())
 		{
-			if (memcmp(default_sn, sn, 6) == 0)
-			{
-				printf("board sn: %s\r\n", sn);				
-			}
-			else
-			{
-				printf("[WARN] eeprom re-write default sn: %s\r\n", default_sn);
-				 if (!bl24c512_write(EEPROM_SN_OFFSET, (uint8_t *)default_sn, sizeof(default_sn)))
-				 {
-					 printf("[ERROR] eeprom write default sn failed!!\r\n");
-				 }
-			}
+				printf("[ERROR] aht20 init failed!!!\r\n");
 		}
-		else
+	  
+		uint32_t failcount = 0;
+	  float temperature, humidity;
+		while (1)
 		{
-			 printf("[ERROR] eeprom read default sn failed!!\r\n");
-		}
-		
-		union { uint32_t value; uint8_t data[4]; } boot_count;
-		if (bl24c512_read(EEPROM_BOOT_COUNT, boot_count.data, sizeof(boot_count)))
-		{
-			if (boot_count.value < 100ul * 10000ul)
+			if (failcount >= 10)
 			{
-				boot_count.value++;
-				printf("boot count: %u\r\n", boot_count.value);				
+					printf("[ERROR] aht20 failed %u times! program stop!!!\r\n", failcount);
+					break;
 			}
-			else
+			if (!aht20_start_measurement())
 			{
-				boot_count.value = 0;				 
+					printf("[ERROR] aht20 start measurement failed!!!\r\n");
+					failcount++;
+					continue;
 			}
-			printf("boot count: %u\r\n", boot_count.value);
-			if (!bl24c512_write(EEPROM_BOOT_COUNT, boot_count.data, sizeof(boot_count)))
+			if (!aht20_wait_for_measurement())
 			{
-				printf("[ERROR] eeprom read default sn failed!!\r\n");
+					printf("[ERROR] aht20 measurement timeout!!!\r\n");
+					failcount++;
+					continue;
 			}
+			if (!aht20_read_measurement(&temperature, &humidity))
+			{
+					printf("[ERROR] aht20 read measurement failed!!!\r\n");
+					failcount++;
+					continue;
+			}
+				
+				failcount = 0;
+				printf("temperature: %.2f, humidity:%.2f\r\n", temperature, humidity);
+				cpu_delay(1000*1000);
 		}
-		else
-		{
-			 printf("[ERROR] eeprom read boot count failed!!\r\n");
-		}
-			
+				
 	  while(1)
-		{;}
+		{
+			printf("system failed, please check log history\r\n");
+			cpu_delay(1000 * 1000);
+		}
 }
 
 int fputc(int ch, FILE *f)
 {
 		USART_ClearFlag(USART1, USART_FLAG_TC);
-		USART_SendData(USART1, (uint16_t)ch);
+		USART_SendData(USART1, ch);
 		while (USART_GetFlagStatus(USART1, USART_FLAG_TC) == RESET);
 	
 		return ch;

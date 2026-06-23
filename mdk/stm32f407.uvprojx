@@ -190,7 +190,7 @@
             <hadIRAM2>1</hadIRAM2>
             <hadIROM2>0</hadIROM2>
             <StupSel>8</StupSel>
-            <useUlib>0</useUlib>
+            <useUlib>1</useUlib>
             <EndSel>0</EndSel>
             <uLtcg>0</uLtcg>
             <nSecure>0</nSecure>
@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000</Define>
               <Undefine></Undefine>
-              <IncludePath>..\app;..\driver\cpu_delay;..\driver\bl24c512;..\driver\usart;..\firmware\cmsis\core;..\firmware\cmsis\device;..\firmware\driver\inc</IncludePath>
+              <IncludePath>..\app;..\driver\cpu_delay;..\driver\aht20;..\driver\usart;..\firmware\cmsis\core;..\firmware\cmsis\device;..\firmware\driver\inc</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -410,9 +410,9 @@
               <FilePath>..\driver\usart\driver_usart.c</FilePath>
             </File>
             <File>
-              <FileName>bl24c512.c</FileName>
+              <FileName>aht20.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\driver\bl24c512\bl24c512.c</FilePath>
+              <FilePath>..\driver\aht20\aht20.c</FilePath>
             </File>
           </Files>
         </Group>
