@@ -8,5 +8,10 @@
 #include "delay.h"
 #include "usart.h"
 #include "font.h"
+#include "FreeRTOS.h"
+#include "Task.h"
+#include "lvgl.h"
+#include "lv_port_disp.h"
+#include "lvgl_maple_font.h"
 
 #endif /* __MAIN_H__ */

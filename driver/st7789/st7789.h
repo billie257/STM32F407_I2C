@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include "font.h"
 #include "image.h"
 
@@ -38,6 +39,12 @@
 #define LGRAYBLUE          0XA651 //浅灰蓝色(中间层颜色)
 #define LBBLUE             0X2B12 //浅棕蓝色(选择条目的反色)
 
+#define SKYAZURE           0x4FC3F7 // 天空蔚蓝
+#define PEWTER             0x9E9E9E // 银器灰
+#define CORAL              0xFF8A65 // 珊瑚红
+#define SAGE               0x81C784 // 暖色绿
+#define WISTERIA           0xCE93D8 // 粉紫粉
+
 #define mkcolor(r, g, b) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3))
 
 typedef struct
@@ -59,5 +66,12 @@ void st7789_init(void);
 void st7789_fill_color(uint16_t xSta, uint16_t ySta, uint16_t xEnd, uint16_t yEnd, uint16_t color);
 void st7789_write_string(int16_t x, uint16_t y, const char *str, uint16_t color, uint16_t bg_color, const font_t *font);
 void st7789_draw_image(uint16_t x, uint16_t y, const image_t *image);
+void st7789_flush_area(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2,
+                       uint8_t *data, uint32_t len_bytes);
+
+
+/* LVGL display driver callbacks - low level SPI access */
+void st7789_write_cmd(const uint8_t *cmd, size_t cmd_size, const uint8_t *param, size_t param_size);
+void st7789_write_color(const uint8_t *cmd, size_t cmd_size, uint8_t *data, size_t data_size);
 
 #endif /* __ST7789_H__ */

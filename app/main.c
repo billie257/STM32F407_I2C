@@ -1,28 +1,18 @@
 #include "main.h"
 
+TaskHandle_t AHT30Task_Handler;
+TaskHandle_t GUITask_Handler;
 AHT30_t aht30;
+uint16_t show_buff[100];
 
-int main(void)
+/**
+ * @brief   Task_AHT30
+ * 
+ * @param   pvParameters : ÊµºÁä≤ÂèÜÈçôÂÇõÊöü(ÈèàÓÅÜÊï§Èçí?
+ */
+void Task_AHT30(void *pvParameters)
 {
-	Delay_Init();
-	uart_init();
-	st7789_init();
-
-	st7789_fill_color(0,0,79,319, RED);
-	st7789_fill_color(80,0,159,319, GREEN);
-	st7789_fill_color(160,0,239,319, BLUE);
-	Delay_Ms(1000);
-	st7789_fill_color(0,0,239,319, BLACK);
-
-	st7789_write_string(0,0,"Good day!", WHITE, BLACK, &font16_maple);
-	st7789_write_string(0,16,"Nice day!!", WHITE, BLACK, &font24_maple_bold);
-	st7789_write_string(0,48,"Happy day!!!", WHITE, BLACK, &font32_maple_bold);
-
-	st7789_write_string(0,142,"ÃÏ∆¯ ±÷”", WHITE, BLACK, &font32_maple_bold);
-	
-	Delay_Ms(1000);
-	st7789_fill_color(0,0,239,319, BLACK);
-
+	printf("Task_AHT30\r\n");
 	int ret = aht30_init(&aht30, GPIOB, I2C2, GPIO_Pin_10, GPIO_Pin_11, GPIO_PinSource10,
 	GPIO_PinSource11, GPIO_AF_I2C2, 100000ul);
 	if (ret != 0)
@@ -63,8 +53,140 @@ int main(void)
 		printf("temperature: %.2f, humidity:%.2f\r\n", temperature, humidity);
 		snprintf(temp, sizeof(temp), "Temp: %5.1fC", temperature);
 		snprintf(humi, sizeof(humi), "Humi: %5.1f%%", humidity);
-		st7789_write_string(0, 0, temp, RED, GREEN, &font32_maple_bold);
-		st7789_write_string(0, 32, humi, DARKBLUE, GREEN, &font32_maple_bold);
+		
+		aht30.temperature = temperature;
+		aht30.humidity = humidity;
+
+		vTaskDelay(1000);
+	}
+}
+
+void Task_GUI(void *pvParameters)
+{
+	lv_init();
+	lv_tick_set_cb(xTaskGetTickCount);
+	lv_delay_set_cb(Delay_Ms);
+	lv_port_disp_init();
+
+	lv_obj_t *screen = lv_screen_active();
+	lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
+
+	/* Title: maple 32px bold, "weather clock" in Chinese */
+	lv_obj_t *title = lv_label_create(screen);
+	lv_label_set_text(title, "\xE5\xA4\xA9\xE6\xB0\x94\xE6\x97\xB6\xE9\x92\x9F");
+	lv_obj_set_style_text_font(title, &lv_font_maple_32_bold, 0);
+	lv_obj_set_style_text_color(title, lv_color_hex(SKYAZURE), 0);
+	lv_obj_set_align(title, LV_ALIGN_TOP_MID);
+	lv_obj_set_y(title, 10);
+
+	/* Subtitle: maple 24px bold, "indoor environment" in Chinese */
+	lv_obj_t *subtitle = lv_label_create(screen);
+	lv_label_set_text(subtitle, "\xE5\xAE\xA4\xE5\x86\x85\xE7\x8E\xAF\xE5\xA2\x83");
+	lv_obj_set_style_text_font(subtitle, &lv_font_maple_24_bold, 0);
+	lv_obj_set_style_text_color(subtitle, lv_color_hex(PEWTER), 0);
+	lv_obj_set_align(subtitle, LV_ALIGN_TOP_MID);
+	lv_obj_set_y(subtitle, 50);
+
+	/* Temperature: maple 54px bold, ASCII only */
+	lv_obj_t *temp_label = lv_label_create(screen);
+	lv_obj_set_style_text_font(temp_label, &lv_font_maple_54_bold, 0);
+	lv_obj_set_style_text_color(temp_label, lv_color_hex(CORAL), 0);
+	lv_obj_set_pos(temp_label, 50, 100);
+
+	/* Humidity: maple 54px bold, ASCII only */
+	lv_obj_t *humi_label = lv_label_create(screen);
+	lv_obj_set_style_text_font(humi_label, &lv_font_maple_54_bold, 0);
+	lv_obj_set_style_text_color(humi_label, lv_color_hex(SAGE), 0);
+	lv_obj_set_pos(humi_label, 50, 170);
+
+	/* Units: maple 20px bold, full ASCII */
+	lv_obj_t *temp_unit = lv_label_create(screen);
+	lv_label_set_text(temp_unit, "\xC2\xB0" "C");
+	lv_obj_set_style_text_font(temp_unit, &lv_font_maple_20_bold, 0);
+	lv_obj_set_style_text_color(temp_unit, lv_color_hex(CORAL), 0);
+
+	lv_obj_t *humi_unit = lv_label_create(screen);
+	lv_label_set_text(humi_unit, "%");
+	lv_obj_set_style_text_font(humi_unit, &lv_font_maple_20_bold, 0);
+	lv_obj_set_style_text_color(humi_unit, lv_color_hex(SAGE), 0);
+
+	/* Footer: maple 20px bold, weekday in Chinese */
+	lv_obj_t *foot = lv_label_create(screen);
+	lv_label_set_text(foot, "\xE6\x98\x9F\xE6\x9C\x9F\xE4\xB8\x80");
+	lv_obj_set_style_text_font(foot, &lv_font_maple_20_bold, 0);
+	lv_obj_set_style_text_color(foot, lv_color_hex(WISTERIA), 0);
+	lv_obj_set_align(foot, LV_ALIGN_BOTTOM_MID);
+	lv_obj_set_y(foot, -10);
+
+	while (1)
+	{
+		vTaskDelay(100);
+		memset(show_buff, 0, sizeof(show_buff));
+		sprintf((char *)show_buff, "%.1f", aht30.temperature);
+		lv_label_set_text(temp_label, (const char *)show_buff);
+		sprintf((char *)show_buff, "%.1f", aht30.humidity);
+		lv_label_set_text(humi_label, (const char *)show_buff);
+		lv_obj_align_to(temp_unit, temp_label, LV_ALIGN_OUT_RIGHT_MID, 8, 5);
+		lv_obj_align_to(humi_unit, humi_label, LV_ALIGN_OUT_RIGHT_MID, 8, 5);
+		lv_timer_handler();
+	}
+}
+
+
+static void lvgl_task(void *arg)
+{
+	(void)arg;
+	printf("[LVGL] task started\r\n");
+	while (1)
+	{
+		lv_timer_handler();
+		vTaskDelay(pdMS_TO_TICKS(5));
+	}
+	
+}
+
+int main(void)
+{
+	Delay_Init();
+	uart_init();
+	st7789_init();
+
+	xTaskCreate((TaskFunction_t)Task_AHT30, 
+				(const char*   )"Task_AHT30", 
+				(uint32_t      )128,
+				(void*         )NULL,
+				(UBaseType_t   )6,
+				(TaskHandle_t* )AHT30Task_Handler);
+
+	xTaskCreate((TaskFunction_t )Task_GUI,              
+                (const char*    )"Task_LCD",            
+                (uint16_t       )1024,                  
+                (void*          )NULL,                  
+                (UBaseType_t    )5,                     
+                (TaskHandle_t*  )&GUITask_Handler);     
+
+
+	vTaskStartScheduler();
+	
+	while (1)
+	{
 		Delay_Ms(1000);
 	}
+}
+
+void vAssertCalled(const char *file, int line)
+{
+	printf("Assert Called: %s(%d)\n", file, line);
+}
+
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+	printf("Stack Overflowed: %s\n", pcTaskName);
+	configASSERT(0);
+}
+
+void vApplicationMallocFailedHook(void)
+{
+	printf("Malloc Failed\n");
+	configASSERT(0);
 }

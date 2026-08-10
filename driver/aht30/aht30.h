@@ -23,8 +23,8 @@ typedef struct aht30_t
     uint8_t                SDA_PinSource;
     uint8_t                I2C_AF;
     uint32_t               I2C_ClockSpeed;
-    float                 temperature;
-    float                 humidity;
+    float                  temperature;
+    float                  humidity;
     bool                   init;
 } AHT30_t;
 

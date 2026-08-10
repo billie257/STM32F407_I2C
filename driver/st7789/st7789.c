@@ -29,7 +29,15 @@
 #define delay_us(x)     Delay_Us(x)
 #define delay_ms(x)     Delay_Ms(x)
 
+#define __RESET_LOW    GPIO_ResetBits(GPIOC, GPIO_Pin_0)
+#define __RESET_HIGH   GPIO_SetBits(GPIOC, GPIO_Pin_0)
+#define __CS_LOW       GPIO_ResetBits(GPIOC, GPIO_Pin_2)
+#define __CS_HIGH      GPIO_SetBits(GPIOC, GPIO_Pin_2)
+#define __DC_LOW       GPIO_ResetBits(GPIOC, GPIO_Pin_1)
+#define __DC_HIGH      GPIO_SetBits(GPIOC, GPIO_Pin_1)
+
 static void st7789_init_display(void);
+static void st7789_reset(void);
 
 static void st7789_io_init(void)
 {
@@ -49,9 +57,9 @@ static void st7789_io_init(void)
 	GPIO_InitStruct.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2;     
 	GPIO_Init(GPIOC, &GPIO_InitStruct);
 	// By default, raise the CS and RST levels
-	GPIO_SetBits(CS_PORT, CS_PIN);
-	GPIO_SetBits(RESET_PORT, RESET_PIN);
-	GPIO_SetBits(DC_PORT, DC_PIN);
+	__CS_HIGH;
+	__RESET_HIGH;
+	__DC_HIGH;
 }
 
 static void st7789_spi_init(void)
@@ -66,7 +74,7 @@ static void st7789_spi_init(void)
 	SPI_InitStruct.SPI_NSS = SPI_NSS_Soft;
 	SPI_InitStruct.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_2;
 	SPI_InitStruct.SPI_FirstBit = SPI_FirstBit_MSB;
-	SPI_Init(SPI1, &SPI_InitStruct);	
+	SPI_Init(SPI1, &SPI_InitStruct);
 	SPI_I2S_DMACmd(SPI1, SPI_I2S_DMAReq_Tx, ENABLE);
 	SPI_Cmd(SPI1, ENABLE);
 }
@@ -106,36 +114,35 @@ void st7789_init(void)
 	st7789_int_init();
 	st7789_io_init(); // after peripheral init for electrical level stable
 	
-	st7789_init_display();
+	st7789_reset();  /* display init handled by LVGL lv_st7789_create() */
 }
 
 static void st7789_write_register(uint8_t reg, uint8_t data[], uint16_t length)
 {
 	SPI_DataSizeConfig(SPI1, SPI_DataSize_8b);
 
-	GPIO_ResetBits(CS_PORT, CS_PIN);
-	GPIO_ResetBits(DC_PORT, DC_PIN);		
+	__CS_LOW;
+	__DC_LOW;		
 	SPI_SendData(SPI1, reg);
 	while (SPI_GetFlagStatus(SPI1, SPI_FLAG_TXE) == RESET);	
 	while (SPI_GetFlagStatus(SPI1, SPI_FLAG_BSY) != RESET);
 
-	GPIO_SetBits(DC_PORT, DC_PIN);
+	__DC_HIGH;
 	for (uint16_t i = 0; i < length; i++)
 	{
 		SPI_SendData(SPI1, data[i]);	
 		while (!SPI_GetFlagStatus(SPI1, SPI_FLAG_TXE));
 	}
 	while (SPI_GetFlagStatus(SPI1, SPI_FLAG_BSY) != RESET);
-
-	GPIO_SetBits(CS_PORT, CS_PIN);
+	__CS_HIGH;
 }
 
 static void st7789_write_gram(uint8_t data[], uint32_t length, bool singlecolor)
 {
 	SPI_DataSizeConfig(SPI1, SPI_DataSize_16b);
 
-	GPIO_ResetBits(CS_PORT, CS_PIN);
-	GPIO_SetBits(DC_PORT, DC_PIN);	
+	__CS_LOW;
+	__DC_HIGH;	
 
 	length >>= 1; // length /= 2
 	do
@@ -159,14 +166,14 @@ static void st7789_write_gram(uint8_t data[], uint32_t length, bool singlecolor)
 	} while (length > 0);
 	
 	while (SPI_GetFlagStatus(SPI1, SPI_FLAG_BSY) != RESET);	
-	GPIO_SetBits(CS_PORT, CS_PIN);		
+	__CS_HIGH;		
 }
 
 static void st7789_reset(void)
 {
-	GPIO_ResetBits(RESET_PORT, RESET_PIN);
+	__RESET_LOW;
 	delay_us(20);
-	GPIO_SetBits(RESET_PORT, RESET_PIN);
+	__RESET_HIGH;
 	delay_ms(120);
 }
 
@@ -368,4 +375,77 @@ void st7789_draw_image(uint16_t x, uint16_t y, const image_t *image)
 	
 	st7789_set_window_and_prepare_gram(x, y, x + image->width - 1, y + image->height - 1);	
 	st7789_write_gram((uint8_t *)image->data, image->width * image->height * 2, false);
+}
+
+void st7789_flush_area(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2,
+                       uint8_t *data, uint32_t len_bytes)
+{
+    if (!in_sreen_range(x1, y1, x2, y2))
+        return;
+    st7789_set_window_and_prepare_gram(x1, y1, x2, y2);
+    st7789_write_gram(data, len_bytes, false);
+}
+
+/* ===== LVGL display driver callbacks ===== */
+
+void st7789_write_cmd(const uint8_t *cmd, size_t cmd_size, const uint8_t *param, size_t param_size)
+{
+	SPI_DataSizeConfig(SPI1, SPI_DataSize_8b);
+	__CS_LOW;
+
+	__DC_LOW;
+	for (size_t i = 0; i < cmd_size; i++)
+	{
+		SPI_SendData(SPI1, cmd[i]);
+		while (SPI_GetFlagStatus(SPI1, SPI_FLAG_TXE) == RESET);
+	}
+	while (SPI_GetFlagStatus(SPI1, SPI_FLAG_BSY) != RESET);
+
+	if (param_size > 0)
+	{
+		__DC_HIGH;
+		for (size_t i = 0; i < param_size; i++)
+		{
+			SPI_SendData(SPI1, param[i]);
+			while (SPI_GetFlagStatus(SPI1, SPI_FLAG_TXE) == RESET);
+		}
+		while (SPI_GetFlagStatus(SPI1, SPI_FLAG_BSY) != RESET);
+	}
+
+	__CS_HIGH;
+}
+
+void st7789_write_color(const uint8_t *cmd, size_t cmd_size, uint8_t *data, size_t data_size)
+{
+	/* Send command (8-bit, DC low) */
+	SPI_DataSizeConfig(SPI1, SPI_DataSize_8b);
+	__CS_LOW;
+	__DC_LOW;
+	for (size_t i = 0; i < cmd_size; i++)
+	{
+		SPI_SendData(SPI1, cmd[i]);
+		while (SPI_GetFlagStatus(SPI1, SPI_FLAG_TXE) == RESET);
+	}
+	while (SPI_GetFlagStatus(SPI1, SPI_FLAG_BSY) != RESET);
+
+	/* Send pixel data (16-bit, DC high, DMA) */
+	__DC_HIGH;
+	SPI_DataSizeConfig(SPI1, SPI_DataSize_16b);
+
+	uint32_t halfwords = data_size >> 1;
+	do
+	{
+		uint32_t chunk = halfwords < 65535 ? halfwords : 65535;
+		DMA2_Stream3->CR |= DMA_SxCR_MINC;
+		DMA2_Stream3->M0AR = (uint32_t)data;
+		DMA2_Stream3->NDTR = chunk;
+		DMA_Cmd(DMA2_Stream3, ENABLE);
+		while (DMA_GetFlagStatus(DMA2_Stream3, DMA_FLAG_TCIF3) == RESET);
+		DMA_ClearFlag(DMA2_Stream3, DMA_FLAG_TCIF3);
+		data += chunk * 2;
+		halfwords -= chunk;
+	} while (halfwords > 0);
+
+	while (SPI_GetFlagStatus(SPI1, SPI_FLAG_BSY) != RESET);
+	__CS_HIGH;
 }
