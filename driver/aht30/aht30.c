@@ -64,7 +64,7 @@ static bool AHT30_Hardware_Init(AHT30_t *aht30)
 #define I2C_CHECK_EVENT(aht30, EVENT, TIMEOUT) \
     do { \
         uint32_t timeout = TIMEOUT; \
-        while (!I2C_CheckEvent((aht30)->i2c_port, EVENT) && timeout > 0) { \
+        while (!I2C_CheckEvent((aht30->i2c_port), EVENT) && timeout > 0) { \
             AHT30_DelayUs(10); \
             timeout -= 10; \
         } \
@@ -96,38 +96,25 @@ static bool aht30_read(AHT30_t *aht30, uint8_t data[], uint32_t length)
 	I2C_Send7bitAddress(aht30->i2c_port, 0x70, I2C_Direction_Receiver); 
 	I2C_CHECK_EVENT(aht30, I2C_EVENT_MASTER_RECEIVER_MODE_SELECTED, 1000);
 
-	if (length == 1)
+	for (uint32_t i = 0; i < length; i++)
 	{
-		I2C_AcknowledgeConfig(aht30->i2c_port, DISABLE);
-		I2C_GenerateSTOP(aht30->i2c_port, ENABLE);
-		I2C_CHECK_EVENT(aht30, I2C_EVENT_MASTER_MODE_SELECT, 1000);
-		data[0] = I2C_ReceiveData(aht30->i2c_port);
-		return true;
-	}
-	else
-	{
-		for (uint32_t i = 0; i < length; i++)
-		{
-			if (i == length - 1)
-			{
-				I2C_AcknowledgeConfig(aht30->i2c_port, DISABLE);
-				I2C_GenerateSTOP(aht30->i2c_port, ENABLE);
-			}
-			I2C_CHECK_EVENT(aht30, I2C_EVENT_MASTER_BYTE_RECEIVED, 1000);
-			data[i] = I2C_ReceiveData(aht30->i2c_port);			
-		}			
-	}
-
+		if (i == length - 1)
+			I2C_AcknowledgeConfig(aht30->i2c_port, DISABLE);
+		I2C_CHECK_EVENT(aht30, I2C_EVENT_MASTER_BYTE_RECEIVED, 1000);
+		data[i] = I2C_ReceiveData(aht30->i2c_port);
+	}			
+	I2C_GenerateSTOP(aht30->i2c_port, ENABLE);	
+	
 	return true;
 }
 
 #endif
 
-int aht30_init(AHT30_t *aht30, AHT30_GPIO_Port_t gpio_port, AHT30_I2C_Port_t i2c_port, 
+bool aht30_init(AHT30_t *aht30, AHT30_GPIO_Port_t gpio_port, AHT30_I2C_Port_t i2c_port, 
 	uint16_t scl_pin, uint16_t sda_pin, uint8_t scl_pin_source, uint8_t sda_pin_source, 
 	uint8_t i2c_af, uint32_t i2c_clock_speed)				
 {
-	if (!aht30)  return -1;	
+	if (!aht30)  return false;	
 	
 	aht30->gpio_port           = gpio_port;
 	aht30->i2c_port            = i2c_port;
@@ -146,23 +133,26 @@ int aht30_init(AHT30_t *aht30, AHT30_GPIO_Port_t gpio_port, AHT30_I2C_Port_t i2c
 	assert_param(IS_GPIO_ALL_PERIPH(gpio_port));
     assert_param(IS_I2C_ALL_PERIPH(i2c_port));
 
-	if (!AHT30_Hardware_Init(aht30))  return -1;
+	if (!AHT30_Hardware_Init(aht30))  return false;
 #endif
 	
 	aht30->init = true;
 	AHT30_DelayMs(40); // Wait for sensor to power up
 
-	if (aht30_is_ready(aht30))  return 0;	
+	if (aht30_is_ready(aht30))  
+		return true;
 	
-	if (!aht30_write(aht30, (uint8_t[]){0xBE, 0x08, 0x00}, 3))  return -2;
+	if (!aht30_write(aht30, (uint8_t[]){0xBE, 0x08, 0x00}, 3))  
+		return false;
 	
 	for (uint32_t t = 0; t < 100; t++)
 	{
-		AHT30_DelayMs(1);
-		if (aht30_is_ready(aht30))  return 0;	
-	}
+		AHT30_DelayMs(1);	
+		if (aht30_is_ready(aht30))  
+			 return true;
+	}				
 	
-	return -3;
+	return false;
 }
 
 static bool aht30_read_status(AHT30_t *aht30, uint8_t *status)
@@ -209,7 +199,7 @@ bool aht30_wait_for_measurement(AHT30_t *aht30)
 	return false;
 }
 
-bool aht30_read_measurement(AHT30_t *aht30, float *temperature, float *humidity)
+bool aht30_read_measurement(AHT30_t *aht30)
 {
 	uint8_t data[6];
 	if (!aht30_read(aht30, data, 6))
@@ -223,8 +213,8 @@ bool aht30_read_measurement(AHT30_t *aht30, float *temperature, float *humidity)
 							   ((uint32_t)data[4] << 8) | 
 							   ((uint32_t)data[5]);
 	
-	*humidity =  (float)raw_humidity * 100.0f / (float)0x100000;
-	*temperature =  (float)raw_temperature * 200.0f / (float)0x100000 - 50.0f;
+	aht30->humidity =  (float)raw_humidity * 100.0f / (float)0x100000;
+	aht30->temperature =  (float)raw_temperature * 200.0f / (float)0x100000 - 50.0f;
 	
 	return true;
 }

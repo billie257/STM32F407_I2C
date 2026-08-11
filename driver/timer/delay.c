@@ -12,10 +12,10 @@ void TIM3_Init(uint16_t arr, uint16_t psc)
 
     TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
     TIM_TimeBaseStructInit(&TIM_TimeBaseStructure);
-    TIM_TimeBaseStructure.TIM_Prescaler = psc;
-    TIM_TimeBaseStructure.TIM_CounterMode = TIM_CounterMode_Down;
-    TIM_TimeBaseStructure.TIM_Period = arr;
-    TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;
+    TIM_TimeBaseStructure.TIM_Prescaler         = psc;
+    TIM_TimeBaseStructure.TIM_CounterMode       = TIM_CounterMode_Down;
+    TIM_TimeBaseStructure.TIM_Period            = arr;
+    TIM_TimeBaseStructure.TIM_ClockDivision     = TIM_CKD_DIV1;
     TIM_TimeBaseInit(TIM3, &TIM_TimeBaseStructure);
 }
 

@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,LV_CONF_INCLUDE_SIMPLE</Define>
               <Undefine></Undefine>
-              <IncludePath>..\app\inc;..\app\font;..\app\image;..\driver\st7789;..\driver\timer;..\driver\aht30;..\driver\console;..\firmware\cmsis\core;..\firmware\cmsis\device;..\firmware\driver\inc;..\third_lib\freertos\include;..\third_lib\freertos\portable;..\third_lib\lvgl</IncludePath>
+              <IncludePath>..\app\inc;..\app\font;..\app\image;..\driver\st7789;..\driver\timer;..\driver\aht30;..\driver\console;..\driver\debug;..\firmware\cmsis\core;..\firmware\cmsis\device;..\firmware\driver\inc;..\third_lib\freertos\include;..\third_lib\freertos\portable;..\third_lib\lvgl</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -535,9 +535,14 @@
               <FilePath>..\driver\aht30\aht30.c</FilePath>
             </File>
             <File>
-              <FileName>usart.c</FileName>
+              <FileName>console.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\driver\console\usart.c</FilePath>
+              <FilePath>..\driver\console\console.c</FilePath>
+            </File>
+            <File>
+              <FileName>debug.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\driver\debug\debug.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -3,7 +3,11 @@
 TaskHandle_t AHT30Task_Handler;
 TaskHandle_t GUITask_Handler;
 AHT30_t aht30;
-uint16_t show_buff[100];
+
+static char temp[32];
+static char humi[32];
+static uint8_t failcount = 0;
+uint8_t show_buff[100];
 
 /**
  * @brief   Task_AHT30
@@ -12,18 +16,8 @@ uint16_t show_buff[100];
  */
 void Task_AHT30(void *pvParameters)
 {
-	printf("Task_AHT30\r\n");
-	int ret = aht30_init(&aht30, GPIOB, I2C2, GPIO_Pin_10, GPIO_Pin_11, GPIO_PinSource10,
-	GPIO_PinSource11, GPIO_AF_I2C2, 100000ul);
-	if (ret != 0)
-	{
-		printf("[DEBUG] ret: %d\r\n", ret);
-	}
+	printf("[DEBUG] Task_AHT30 start!\r\n");
 
-	float temperature, humidity;
-	char temp[32];
-	char humi[32];
-	uint8_t failcount = 0;
 	while(1)
 	{
 		if (failcount >= 10)
@@ -43,26 +37,25 @@ void Task_AHT30(void *pvParameters)
 			failcount++;
 			continue;;
 		}
-		if (!aht30_read_measurement(&aht30, &temperature, &humidity))
+		if (!aht30_read_measurement(&aht30))
 		{
 			printf("[ERROR] aht30 read measurement failed\r\n");
 			failcount++;
 			continue;
 		}
 		failcount = 0;
-		printf("temperature: %.2f, humidity:%.2f\r\n", temperature, humidity);
-		snprintf(temp, sizeof(temp), "Temp: %5.1fC", temperature);
-		snprintf(humi, sizeof(humi), "Humi: %5.1f%%", humidity);
+		printf("temperature: %.2f, humidity:%.2f\r\n", aht30.temperature, aht30.humidity);
+		snprintf(temp, sizeof(temp), "Temp: %5.1fC", aht30.temperature);
+		snprintf(humi, sizeof(humi), "Humi: %5.1f%%", aht30.humidity);
 		
-		aht30.temperature = temperature;
-		aht30.humidity = humidity;
-
-		vTaskDelay(1000);
+		vTaskDelay(pdMS_TO_TICKS(1000));
 	}
 }
 
 void Task_GUI(void *pvParameters)
 {
+	printf("[DEBUG] Task_GUI start!\r\n");
+
 	lv_init();
 	lv_tick_set_cb(xTaskGetTickCount);
 	lv_delay_set_cb(Delay_Ms);
@@ -99,15 +92,15 @@ void Task_GUI(void *pvParameters)
 	lv_obj_set_style_text_color(humi_label, lv_color_hex(SAGE), 0);
 	lv_obj_set_pos(humi_label, 50, 170);
 
-	/* Units: maple 20px bold, full ASCII */
+	/* Units: maple 32px bold, ASCII + degree sign */
 	lv_obj_t *temp_unit = lv_label_create(screen);
 	lv_label_set_text(temp_unit, "\xC2\xB0" "C");
-	lv_obj_set_style_text_font(temp_unit, &lv_font_maple_20_bold, 0);
+	lv_obj_set_style_text_font(temp_unit, &lv_font_maple_32_bold, 0);
 	lv_obj_set_style_text_color(temp_unit, lv_color_hex(CORAL), 0);
 
 	lv_obj_t *humi_unit = lv_label_create(screen);
 	lv_label_set_text(humi_unit, "%");
-	lv_obj_set_style_text_font(humi_unit, &lv_font_maple_20_bold, 0);
+	lv_obj_set_style_text_font(humi_unit, &lv_font_maple_32_bold, 0);
 	lv_obj_set_style_text_color(humi_unit, lv_color_hex(SAGE), 0);
 
 	/* Footer: maple 20px bold, weekday in Chinese */
@@ -118,38 +111,46 @@ void Task_GUI(void *pvParameters)
 	lv_obj_set_align(foot, LV_ALIGN_BOTTOM_MID);
 	lv_obj_set_y(foot, -10);
 
+	uint32_t gui_loop_cnt = 0;
+
 	while (1)
 	{
-		vTaskDelay(100);
+		vTaskDelay(pdMS_TO_TICKS(100));
 		memset(show_buff, 0, sizeof(show_buff));
-		sprintf((char *)show_buff, "%.1f", aht30.temperature);
-		lv_label_set_text(temp_label, (const char *)show_buff);
-		sprintf((char *)show_buff, "%.1f", aht30.humidity);
-		lv_label_set_text(humi_label, (const char *)show_buff);
-		lv_obj_align_to(temp_unit, temp_label, LV_ALIGN_OUT_RIGHT_MID, 8, 5);
-		lv_obj_align_to(humi_unit, humi_label, LV_ALIGN_OUT_RIGHT_MID, 8, 5);
-		lv_timer_handler();
-	}
-}
+		snprintf((char *)show_buff, sizeof(show_buff), "%.1f\r\n", aht30.temperature);
+		lv_label_set_text(temp_label, show_buff);
+    	snprintf((char *)show_buff, sizeof(show_buff), "%.1f\r\n", aht30.humidity);
+		lv_label_set_text(humi_label, show_buff);
 
-
-static void lvgl_task(void *arg)
-{
-	(void)arg;
-	printf("[LVGL] task started\r\n");
-	while (1)
-	{
+		lv_obj_align_to(temp_unit, temp_label, LV_ALIGN_OUT_RIGHT_MID, 8, -1);
+		lv_obj_align_to(humi_unit, humi_label, LV_ALIGN_OUT_RIGHT_MID, 8, -1);
 		lv_timer_handler();
-		vTaskDelay(pdMS_TO_TICKS(5));
+
+		/* Print LVGL heap usage every ~1s (10 loops * 100ms) */
+		if (++gui_loop_cnt % 50 == 0)
+		{
+			lv_mem_monitor_t mon;
+			lv_mem_monitor(&mon);
+			printf("LVGL mem: total=%u free=%u used=%u%% frag=%u%% max_used=%u\r\n",
+			       (unsigned)mon.total_size, (unsigned)mon.free_size,
+			       mon.used_pct, mon.frag_pct, (unsigned)mon.max_used);
+		}
 	}
-	
 }
 
 int main(void)
 {
+	debug_init(115200);
+	printf("[SYS] Build Date: %s %s\n", __DATE__, __TIME__);
 	Delay_Init();
-	uart_init();
 	st7789_init();
+	
+	bool ret = aht30_init(&aht30, GPIOB, I2C2, GPIO_Pin_10, GPIO_Pin_11, GPIO_PinSource10, GPIO_PinSource11, GPIO_AF_I2C2, 100000ul);
+	
+	if (ret != true)
+	{
+		printf("[DEBUG] aht30 init failed!\r\n");
+	}
 
 	xTaskCreate((TaskFunction_t)Task_AHT30, 
 				(const char*   )"Task_AHT30", 

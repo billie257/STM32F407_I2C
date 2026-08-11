@@ -75,8 +75,9 @@ static const struct { uint32_t unicode; uint16_t idx; } lv_font_maple_32_bold_cn
     { 0x6C14, 6 },  /* 气 */
     { 0x65F6, 7 },  /* 时 */
     { 0x949F, 8 },  /* 钟 */
+    { 0x00B0, 9 },  /* ° */
 };
-#define LV_FONT_MAPLE_32_BOLD_CN_CNT 9
+#define LV_FONT_MAPLE_32_BOLD_CN_CNT 10
 
 static bool maple_get_glyph_dsc(const lv_font_t * font, lv_font_glyph_dsc_t * dsc_out,
                                   uint32_t letter, uint32_t letter_next)
